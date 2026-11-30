@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eufy C10 (T2292) Firmware Notes</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--fg:#e6edf3;--mut:#9da7b3;--acc:#2f81f7;--grn:#3fb950;--org:#d29922;--red:#f85149}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{padding:48px 20px 32px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,#11161d,#0d1117)}
+  .wrap{max-width:900px;margin:0 auto;padding:0 20px}
+  h1{font-size:30px;margin:0 0 6px}
+  h2{font-size:22px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+  h3{font-size:17px;margin:24px 0 8px;color:var(--fg)}
+  .sub{color:var(--mut);font-size:15px}
+  code,kbd{background:#1f2630;border:1px solid var(--border);border-radius:5px;padding:1px 6px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  pre{background:#010409;border:1px solid var(--border);border-radius:8px;padding:14px 16px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}
+  th,td{border:1px solid var(--border);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:#1b222b;color:var(--mut);font-weight:600}
+  a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin:14px 0}
+  .pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;border:1px solid var(--border);color:var(--mut);margin:0 6px 6px 0}
+  .note{border-left:3px solid var(--org);background:#1b1710;padding:10px 16px;border-radius:0 8px 8px 0;margin:14px 0}
+  .warn{border-left:3px solid var(--red);background:#1b1012;padding:10px 16px;border-radius:0 8px 8px 0;margin:14px 0}
+  .ok{color:var(--grn)}.mut{color:var(--mut)}
+  footer{border-top:1px solid var(--border);margin-top:48px;padding:24px 20px;color:var(--mut);font-size:13px}
+  ul{padding-left:22px}li{margin:3px 0}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>eufy Robot Vacuum Auto‑Empty C10 — Firmware Notes</h1>
+  <div class="sub">Model <b>T2292</b> · board <code>CRL_C10_V04</code> · SoC <b>SigmaStar SSC9211D</b> · Linux 4.9</div>
+  <div style="margin-top:14px">
+    <span class="pill">SigmaStar Pioneer3</span><span class="pill">dual Cortex‑A7</span>
+    <span class="pill">128 MB SPI‑NAND</span><span class="pill">U‑Boot + Linux</span>
+    <span class="pill">UART 115200 8N1</span><span class="pill">3irobotix LDS</span>
+  </div>
+</div></header>
+
+<div class="wrap">
+
+<div class="note">
+<b>Scope &amp; ethics.</b> Interoperability / security‑research notes for a robot vacuum <b>you own</b>, in the
+same spirit as <a href="https://valetudo.cloud/">Valetudo</a>, <a href="https://linux-chenxing.org/">linux‑chenxing</a>
+and <a href="https://openipc.org/">OpenIPC</a>. This page contains <b>documentation only</b> — no firmware images,
+no proprietary binaries, and no device secrets (keys, certificates, serials, MACs, Wi‑Fi or account data are
+deliberately excluded). Nothing here is required to operate the cloud product; it is for local‑control and
+research on hardware you control.
+</div>
+
+<h2>1 · Hardware</h2>
+<table>
+<tr><th>Part</th><th>Identification</th></tr>
+<tr><td>Main board</td><td><code>CRL_C10_V04</code>, dated 2024‑12‑02</td></tr>
+<tr><td>Application SoC (U10)</td><td><b>SigmaStar SSC9211D</b> — Pioneer3 family (MStar→SigmaStar lineage). Dual‑core ARM Cortex‑A7 (ARMv7, <code>410fc075</code>) ~1 GHz; 64 MB DDR2 <i>in‑package</i>; 16 KB boot ROM; ~57 KB SRAM.</td></tr>
+<tr><td>Flash</td><td>128 MB SPI‑NAND (SLC, 2 KB page, 64 B OOB). A small SPI‑NOR may also be present.</td></tr>
+<tr><td>Wi‑Fi / BLE (U11)</td><td>Shielded module (Quectel‑class), 2.4 GHz WLAN + BLE</td></tr>
+<tr><td>Nav / ranging co‑processor</td><td><b>GD32F130G8U6</b> (Cortex‑M3) driving a <b>VI5300</b> dToF laser ranging sensor @ 120 Hz. In‑kernel LDS driver is <b>3irobotix RevoLDS</b> (<code>revo</code>).</td></tr>
+<tr><td>Motion MCU</td><td>Separate MCU on <code>/dev/ttyS1</code> @115200; velocity opcode <code>0x66</code></td></tr>
+</table>
+
+<h2>2 · Debug UART</h2>
+<p>The SigmaStar PM‑UART debug console is broken out to the <b>unpopulated 2‑row header beside U10</b>
+(test points <code>T133</code>/<code>T134</code> are the prime TX/RX pair).</p>
+<table>
+<tr><th>Setting</th><th>Value</th></tr>
+<tr><td>Device / console</td><td><code>ttyS0</code> &nbsp; U‑Boot prompt <code>SigmaStar #</code></td></tr>
+<tr><td>Line</td><td><b>115200 8N1</b>, no flow control</td></tr>
+<tr><td>Logic level</td><td><b>3.3 V</b> (measure before connecting)</td></tr>
+<tr><td>Finding TX</td><td>Both candidate pads idle ~3.3 V; TX is the one that bursts at power‑on. Wire <code>adapter‑RX ← board‑TX</code>, <code>GND↔GND</code>; keep adapter‑TX off a possibly‑locked console until the log is captured.</td></tr>
+</table>
+<div class="note">eufy has shipped locked/silenced consoles on other products, so the input side may be gated even though the boot log still prints. Confirm per unit.</div>
+
+<h2>3 · Boot chain &amp; flash layout</h2>
+<pre>masked ROM  →  IPL (1st stage)  →  IPL_CUST (2nd stage, DRAM/flash init + secure‑boot auth)
+            →  U‑Boot 2015.01 (SigmaStar/Pioneer3)  →  Linux 4.9.84 SMP PREEMPT (gcc 6.4.0)</pre>
+<p>MTD partition map (authoritative, from the saved U‑Boot env <code>mtdparts</code>):</p>
+<pre>nand0: 1664k@1280k(BOOT0), 1664k(BOOT1), 256k(ENV), 256k(ENV1),
+       5m(KERNEL), 5m(RECOVERY), 3m(rootfs_recovery), 37m(rootfs),
+       768k(vendor_storage), 640k(pstore), 73344k(UBI)</pre>
+<ul>
+  <li><b>BOOT0/BOOT1</b> — IPL_CUST + U‑Boot (primary + backup)</li>
+  <li><b>ENV/ENV1</b> — U‑Boot saved environment (<code>bootcmd</code>/<code>bootargs</code>)</li>
+  <li><b>KERNEL</b> — Linux uImage (secure‑boot verified), <b>RECOVERY</b> — recovery kernel</li>
+  <li><b>rootfs</b> — 37 MB squashfs main rootfs; <b>UBI</b> — ~73 MB user/data volume (UBIFS)</li>
+</ul>
+<p>Machine string <code>PIONEER3</code>; kernel strings confirm SigmaStar Infinity Pioneer3. Kernel args come from the saved env, not baked in.</p>
+
+<h2>4 · Userland architecture</h2>
+<p>The robot’s application layer is three cooperating ARM binaries connected over a local AF_UNIX socket:</p>
+<table>
+<tr><th>Binary</th><th>Role</th></tr>
+<tr><td><b>cloud_cli</b> (Thumb‑2)</td><td>Tuya/eros “DP” (data‑point) cloud agent. Maps cloud data‑points to internal messages: mode control (DP152), work status (DP153), remote control (DP155), “find robot” beep (DP160), error/toast (DP177/178), etc.</td></tr>
+<tr><td><b>everest‑server</b> (A32)</td><td>Main application / state machine. Owns clean control, path/motion, and the link to the motion MCU (frames to <code>/dev/ttyS1</code>).</td></tr>
+<tr><td><b>systemApp</b> (A32 broker)</td><td>Hosts the <code>/tmp/everest_sock</code> message bus and the algorithm/sensor plumbing.</td></tr>
+</table>
+<p>Local IPC is a 32‑byte header with magic <code>0x5867a9b0</code> (<code>+4</code> cmd, <code>+8</code> len, <code>+0xc</code> subtype, <code>+0x10</code> id, <code>+0x18</code> body).</p>
+
+<h3>Ranging co‑processor protocol (observed)</h3>
+<p>The GD32+VI5300 module streams a clean binary protocol on its UART (not text):</p>
+<pre>AA 00 | LEN | 10 61 | SEQ | &lt;payload…&gt; | CKSUM        @ 115200 8N1</pre>
+<p>The version frame carries ASCII firmware IDs for the <code>Anker_120Hz_GD32F130G8U6</code> MCU and the <code>VI5300</code> sensor build.</p>
+
+<h2>5 · Cloud / OTA (observed, external)</h2>
+<ul>
+  <li>Robot cloud API host: <code>aiot-clean-api-pr.eufylife.com</code> (AIOT platform; the app also speaks a legacy <code>home-api.eufylife.com</code> firmware endpoint).</li>
+  <li>Firmware check: <code>/app/ota/get_rom_versions</code> / <code>/app/ota/get_rom_version</code>. The cloud only returns a ROM URL during an active rollout — it will not re‑serve the installed version to an up‑to‑date device.</li>
+  <li>Firmware is delivered <b>cloud → robot</b> directly; it never passes through the phone app, which only triggers and polls progress.</li>
+</ul>
+
+<h2>6 · Security observations</h2>
+<ul>
+  <li><b>Secure boot</b> is a SigmaStar strap (<code>PM_SPI_DI</code>, 0 = on) plus OTP keys. Most consumer SigmaStar devices ship with it <i>off</i>; verify on the unit from the boot log before assuming an image can be modified/reflashed.</li>
+  <li>Prior eufy research (USENIX <b>WOOT ’24</b>, Goeman et al.) dumped eufy firmware via flash/MTD copy and reported a UART‑login weakness / auth bypass (<b>CVE‑2023‑37822</b>).</li>
+  <li>Responsible‑disclosure note: a rooted unit can expose unauthenticated local‑control paths on the LAN. Treat any such bring‑up as bench‑only on a network you control, and remove it afterward.</li>
+</ul>
+
+<h2>7 · Firmware extraction routes (read‑only first)</h2>
+<ol>
+  <li><b>UART boot log</b> — zero‑risk; reveals DRAM, flash map, rootfs type, secure‑boot state, and whether U‑Boot autoboot is interruptible.</li>
+  <li><b>Dump from U‑Boot</b> if the console is open (<code>nand read</code>/<code>sf read</code> → transfer). Reading never bricks; never <code>saveenv</code>/write until you hold a verified backup.</li>
+  <li><b>In‑circuit SPI‑NAND read</b> if the console is locked — <code>CH341A</code> + SOIC‑8 clip + <code>microsnander -m sigmastar -r backup.bin</code> (apply the CH341A 3.3 V mod first).</li>
+  <li><b>Desolder‑and‑read</b> the SPI‑NAND on a universal programmer — last resort.</li>
+</ol>
+
+<h2>8 · Prior art &amp; references</h2>
+<ul>
+  <li><a href="https://linux-chenxing.org/pioneer3/">linux‑chenxing — SigmaStar Pioneer3</a> (SSC9211 in DB; boot ROM/firmware noted as dumped)</li>
+  <li><a href="https://github.com/OpenIPC/wiki/blob/master/en/sigmastar-unbrick.md">OpenIPC — SigmaStar unbrick / microsnander</a> · <a href="https://github.com/themactep/thingino-firmware/wiki/UART-Connection">thingino — UART</a></li>
+  <li><a href="https://valetudo.cloud/pages/general/supported-robots/">Valetudo supported robots</a> (no SigmaStar robot yet — a cloud‑free port here would be new work)</li>
+  <li><a href="https://www.usenix.org/conference/woot24/presentation/goeman">USENIX WOOT ’24 — Reverse Engineering the Eufy Ecosystem</a></li>
+</ul>
+
+</div>
+<footer><div class="wrap">
+  Independent reverse‑engineering notes for devices the author owns · documentation only, no firmware images or secrets ·
+  eufy / Anker / SigmaStar / Tuya names are used for identification only and imply no affiliation or endorsement.
+</div></footer>
+</body>
+</html>
